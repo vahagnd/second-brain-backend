@@ -5,7 +5,9 @@
             "*": "allow",
             ".env": "deny",
             ".opencode/traces/*": "deny",
-            "scripts/*": "deny"
+            "scripts/*": "deny",
+            ".kilo": "deny",
+            "*cache*": "deny"
         }
     },
     "provider": {

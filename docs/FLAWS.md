@@ -13,19 +13,16 @@
 
 ## Security
 
-- **No rate limiting** on `/auth/login`, `/refresh`, `/signup` — brute-force risk.
+- **No rate limiting** on `/auth/login`, `/signup` — brute-force risk.
 - **Username enumeration** via distinct 409 on signup.
 - **No password policy** — empty/trivial passwords allowed.
-- **Refresh tokens stored in plaintext** (`repository/refresh_token.py`) — store a hash instead.
 
 ## Hygiene
 
-- **Expired tokens never cleaned** — `delete_expired` exists but is never called.
 - **First-admin lockout risk** — no seed/bootstrap path for the admin role.
 - **Deploy**: Dockerfile runs `uv sync --locked` with no dev flag — packaging drift risk.
 
 ## Notes (not bugs)
 
-- Access token uses a DB blacklist (`jti`) — fine, costs one query/request.
-- Password change revokes refresh tokens but not the current access token.
+- Auth is one opaque DB-backed token per login — costs one token + one user query per request.
 - `Note.user_id` nullable vs `Feedback.user_id` non-null — inconsistent but likely intentional.

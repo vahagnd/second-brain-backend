@@ -1,6 +1,10 @@
 import logging
 
-from dependencies.repositories import FeedbackRepositoryDependency, UserRepositoryDependency
+from dependencies.repositories import (
+    AuthTokenRepositoryDependency,
+    FeedbackRepositoryDependency,
+    UserRepositoryDependency,
+)
 from dependencies.user import AdminUserDependency
 from fastapi import APIRouter, HTTPException, status
 from models.feedback import Feedback, FeedbackListResponse
@@ -155,10 +159,11 @@ def update_user(
 def update_user_password(
     admin_user: AdminUserDependency,
     user_repo: UserRepositoryDependency,
+    auth_token_repo: AuthTokenRepositoryDependency,
     user_id: int,
     update_body: UserUpdatePassword,
 ) -> UserDetail:
-    """Update a user's password."""
+    """Update a user's password and log out all of their sessions."""
     user = user_repo.get_one_or_none(user_id)
     if not user:
         logger.warning("Update password failed: not found: id=%s", user_id)
@@ -166,5 +171,6 @@ def update_user_password(
 
     password_hash = AuthService.hash_password(update_body.new_password)
     updated = user_repo.update_password(user_id=user_id, password_hash=password_hash)
+    auth_token_repo.delete_all_for_user(user_id)
     logger.info("Password updated: id=%s", updated.id)
     return UserDetail(id=updated.id, username=updated.username, role=updated.role)

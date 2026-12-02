@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict
 
 
@@ -17,11 +19,4 @@ class SignupRequest(BaseModel):
 
 class TokenResponse(BaseModel):
     access_token: str
-    refresh_token: str
-    token_type: str = "bearer"  # noqa: S105
-
-
-class RefreshRequest(BaseModel):
-    refresh_token: str
-
-    model_config = ConfigDict(extra="forbid")
+    token_type: Literal["bearer"] = "bearer"  # noqa: S105

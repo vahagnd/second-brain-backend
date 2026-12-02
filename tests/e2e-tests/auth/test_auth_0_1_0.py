@@ -1,6 +1,6 @@
 """
 E2E tests for Authorization endpoints.
-Cases: TC-AUTH-001 to TC-AUTH-016
+Cases: TC-AUTH-001 to TC-AUTH-003, TC-AUTH-008 to TC-AUTH-016
 """
 
 import httpx
@@ -18,7 +18,7 @@ def test_tc_auth_001_login_success(settings, unauthorized_client: httpx.Client) 
     assert response.status_code == 200
     body = response.json()
     assert "access_token" in body
-    assert "refresh_token" in body
+    assert "refresh_token" not in body
     assert body["token_type"] == "bearer"
 
 
@@ -37,64 +37,6 @@ def test_tc_auth_003_login_unknown_username(unauthorized_client: httpx.Client) -
         "/auth/login",
         json={"username": "ghost_user_that_does_not_exist", "password": "pass"},
     )
-    assert response.status_code == 401
-
-
-def test_tc_auth_004_refresh_token_success(settings, unauthorized_client: httpx.Client) -> None:
-    """TC-AUTH-004: Refresh token - success."""
-    # First login to get a refresh token
-    login_resp = unauthorized_client.post(
-        "/auth/login",
-        json={"username": settings.user_username, "password": settings.user_password},
-    )
-    assert login_resp.status_code == 200
-    refresh_token = login_resp.json()["refresh_token"]
-
-    response = unauthorized_client.post("/auth/refresh", json={"refresh_token": refresh_token})
-    assert response.status_code == 200
-    body = response.json()
-    assert "access_token" in body
-    assert "refresh_token" in body
-    assert body["token_type"] == "bearer"
-
-
-def test_tc_auth_005_refresh_token_expired(unauthorized_client: httpx.Client) -> None:
-    """TC-AUTH-005: Refresh token - expired token (treated as invalid)."""
-    # We cannot easily produce a truly expired token in e2e, so we use a garbage value
-    response = unauthorized_client.post("/auth/refresh", json={"refresh_token": "expired.token.value"})
-    assert response.status_code == 401
-
-
-def test_tc_auth_006_refresh_token_invalid(unauthorized_client: httpx.Client) -> None:
-    """TC-AUTH-006: Refresh token - invalid token."""
-    response = unauthorized_client.post("/auth/refresh", json={"refresh_token": "garbage"})
-    assert response.status_code == 401
-
-
-def test_tc_auth_007_refresh_token_revoked_after_logout(
-    settings,
-    unauthorized_client: httpx.Client,
-) -> None:
-    """TC-AUTH-007: Refresh token - revoked token (post-logout)."""
-    # Login to get tokens
-    login_resp = unauthorized_client.post(
-        "/auth/login",
-        json={"username": settings.user_username, "password": settings.user_password},
-    )
-    assert login_resp.status_code == 200
-    tokens = login_resp.json()
-    access_token = tokens["access_token"]
-    refresh_token = tokens["refresh_token"]
-
-    # Logout (revokes all refresh tokens)
-    logout_resp = unauthorized_client.post(
-        "/auth/logout",
-        headers={"Authorization": f"Bearer {access_token}"},
-    )
-    assert logout_resp.status_code == 200
-
-    # Try to use the revoked refresh token
-    response = unauthorized_client.post("/auth/refresh", json={"refresh_token": refresh_token})
     assert response.status_code == 401
 
 
@@ -121,11 +63,11 @@ def test_tc_auth_009_logout_no_auth(unauthorized_client: httpx.Client) -> None:
     assert response.status_code == 401
 
 
-def test_tc_auth_010_access_token_blacklisted_after_logout(
+def test_tc_auth_010_token_rejected_after_logout(
     settings,
     unauthorized_client: httpx.Client,
 ) -> None:
-    """TC-AUTH-010: Access token blacklisted after logout."""
+    """TC-AUTH-010: Token rejected after logout."""
     login_resp = unauthorized_client.post(
         "/auth/login",
         json={"username": settings.user_username, "password": settings.user_password},
@@ -140,7 +82,7 @@ def test_tc_auth_010_access_token_blacklisted_after_logout(
     )
     assert logout_resp.status_code == 200
 
-    # Try to use the blacklisted access token on a protected endpoint
+    # The deleted token must no longer authenticate
     response = unauthorized_client.get(
         "/users/me",
         headers={"Authorization": f"Bearer {access_token}"},

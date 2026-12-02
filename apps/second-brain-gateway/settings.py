@@ -18,13 +18,12 @@ class SimilaritySearchSettings(BaseSettings):
     threshold: float = 0.95
 
 
-class JWTSettings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="JWT_", case_sensitive=False)
+class AuthSettings(BaseSettings):
+    """Settings for auth tokens."""
 
-    secret_key: str
-    algorithm: str = "HS256"
-    access_token_expire_minutes: int = 60
-    refresh_token_expire_days: int = 7
+    model_config = SettingsConfigDict(env_prefix="AUTH_", case_sensitive=False)
+
+    token_expire_days: int = 30
 
 
 class PaginationSettings(BaseSettings):
@@ -37,5 +36,5 @@ class PaginationSettings(BaseSettings):
 
 app_settings = AppSettings()
 similarity_search_settings = SimilaritySearchSettings()
-jwt_settings = JWTSettings()
+auth_settings = AuthSettings()
 pagination_settings = PaginationSettings()

@@ -1,7 +1,11 @@
 import logging
 
-from dependencies.auth import RefreshTokenRepositoryDependency
-from dependencies.repositories import FeedbackRepositoryDependency, UserRepositoryDependency
+from dependencies.auth import CredentialsDependency
+from dependencies.repositories import (
+    AuthTokenRepositoryDependency,
+    FeedbackRepositoryDependency,
+    UserRepositoryDependency,
+)
 from dependencies.user import CurrentUserDependency
 from fastapi import APIRouter, HTTPException, status
 from models.feedback import Feedback, FeedbackCreate
@@ -75,16 +79,20 @@ def update_me(
 def change_my_password(
     update_body: UserChangePassword,
     current_user: CurrentUserDependency,
+    credentials: CredentialsDependency,
     user_repo: UserRepositoryDependency,
-    refresh_token_repo: RefreshTokenRepositoryDependency,
+    auth_token_repo: AuthTokenRepositoryDependency,
 ) -> UserDetail:
-    """Update the current authenticated user's password."""
+    """Update the current user's password and log out their other sessions."""
     if not AuthService.verify_password(update_body.current_password, current_user.password_hash):
         logger.warning("Change password failed: invalid current password: user_id=%s", current_user.id)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid current password")
 
     password_hash = AuthService.hash_password(update_body.new_password)
     updated = user_repo.update_password(user_id=current_user.id, password_hash=password_hash)
-    refresh_token_repo.revoke_all_for_user(current_user.id)
+    auth_token_repo.delete_all_for_user(
+        current_user.id,
+        except_token_hash=AuthService.hash_token(credentials.credentials),
+    )
     logger.info("Changed password: user_id=%s", updated.id)
     return UserDetail(id=updated.id, username=updated.username, role=updated.role)

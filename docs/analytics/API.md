@@ -1,7 +1,7 @@
 # Gateway API Analytics
 
 **Base path:** `/api/v1`
-**Total endpoints:** 22
+**Total endpoints:** 21
 
 ---
 
@@ -13,24 +13,23 @@
 | 2 | GET | `/version` | system | No | No | 200 |
 | 3 | POST | `/auth/signup` | auth | No | No | 201 |
 | 4 | POST | `/auth/login` | auth | No | No | 200 |
-| 5 | POST | `/auth/refresh` | auth | No | No | 200 |
-| 6 | POST | `/auth/logout` | auth | Yes | No | 200 |
-| 7 | GET | `/users/me` | users | Yes | No | 200 |
-| 8 | PATCH | `/users/me` | users | Yes | No | 200 |
-| 9 | PATCH | `/users/me/password` | users | Yes | No | 200 |
-| 10 | POST | `/users/feedback` | users | Yes | No | 201 |
-| 11 | GET | `/notes` | notes | Yes | No | 200 |
-| 12 | POST | `/notes` | notes | Yes | No | 201 |
-| 13 | GET | `/notes/{note_id}` | notes | Yes | No | 200 |
-| 14 | DELETE | `/notes/{note_id}` | notes | Yes | No | 204 |
-| 15 | POST | `/admin/users` | admin | Yes | Yes | 201 |
-| 16 | GET | `/admin/feedback` | admin | Yes | Yes | 200 |
-| 17 | DELETE | `/admin/feedback/{feedback_id}` | admin | Yes | Yes | 204 |
-| 18 | GET | `/admin/users` | admin | Yes | Yes | 200 |
-| 19 | GET | `/admin/users/{user_id}` | admin | Yes | Yes | 200 |
-| 20 | DELETE | `/admin/users/{user_id}` | admin | Yes | Yes | 204 |
-| 21 | PATCH | `/admin/users/{user_id}` | admin | Yes | Yes | 200 |
-| 22 | PATCH | `/admin/users/{user_id}/password` | admin | Yes | Yes | 200 |
+| 5 | POST | `/auth/logout` | auth | Yes | No | 200 |
+| 6 | GET | `/users/me` | users | Yes | No | 200 |
+| 7 | PATCH | `/users/me` | users | Yes | No | 200 |
+| 8 | PATCH | `/users/me/password` | users | Yes | No | 200 |
+| 9 | POST | `/users/feedback` | users | Yes | No | 201 |
+| 10 | GET | `/notes` | notes | Yes | No | 200 |
+| 11 | POST | `/notes` | notes | Yes | No | 201 |
+| 12 | GET | `/notes/{note_id}` | notes | Yes | No | 200 |
+| 13 | DELETE | `/notes/{note_id}` | notes | Yes | No | 204 |
+| 14 | POST | `/admin/users` | admin | Yes | Yes | 201 |
+| 15 | GET | `/admin/feedback` | admin | Yes | Yes | 200 |
+| 16 | DELETE | `/admin/feedback/{feedback_id}` | admin | Yes | Yes | 204 |
+| 17 | GET | `/admin/users` | admin | Yes | Yes | 200 |
+| 18 | GET | `/admin/users/{user_id}` | admin | Yes | Yes | 200 |
+| 19 | DELETE | `/admin/users/{user_id}` | admin | Yes | Yes | 204 |
+| 20 | PATCH | `/admin/users/{user_id}` | admin | Yes | Yes | 200 |
+| 21 | PATCH | `/admin/users/{user_id}/password` | admin | Yes | Yes | 200 |
 
 ---
 
@@ -91,7 +90,7 @@
 
 #### `POST /auth/login`
 
-- **Description:** Authenticate a user and return access and refresh tokens.
+- **Description:** Authenticate a user and return a new opaque auth token. Each login creates its own token, so several sessions can be active at once. The token is valid for `AUTH_TOKEN_EXPIRE_DAYS` days (default 30); only its SHA-256 hash is stored. Expired tokens are cleaned up on every successful login.
 - **Auth:** None
 - **Request Body:**
   ```json
@@ -104,7 +103,6 @@
   ```json
   {
     "access_token": "string",
-    "refresh_token": "string",
     "token_type": "bearer"
   }
   ```
@@ -112,34 +110,15 @@
 
 ---
 
-#### `POST /auth/refresh`
-
-- **Description:** Exchange a valid refresh token for a new access + refresh token pair.
-- **Auth:** None
-- **Request Body:**
-  ```json
-  { "refresh_token": "string" }
-  ```
-- **Response 200:**
-  ```json
-  {
-    "access_token": "string",
-    "refresh_token": "string",
-    "token_type": "bearer"
-  }
-  ```
-- **Response 401:** Invalid or expired refresh token
-
----
-
 #### `POST /auth/logout`
 
-- **Description:** Revoke all refresh tokens for the current user and blacklist the current access token.
-- **Auth:** Bearer token (JWT)
+- **Description:** Delete the auth token used for this request. Other sessions of the user stay logged in.
+- **Auth:** Bearer token
 - **Response 200:**
   ```json
   { "message": "Logged out successfully" }
   ```
+- **Response 401:** Unauthenticated
 
 ---
 
@@ -148,7 +127,7 @@
 #### `GET /users/me`
 
 - **Description:** Get the current authenticated user's details.
-- **Auth:** Bearer token (JWT)
+- **Auth:** Bearer token
 - **Response 200:**
   ```json
   {
@@ -164,7 +143,7 @@
 #### `PATCH /users/me`
 
 - **Description:** Update the current authenticated user's username.
-- **Auth:** Bearer token (JWT)
+- **Auth:** Bearer token
 - **Request Body:**
   ```json
   { "new_username": "string | null" }
@@ -184,8 +163,8 @@
 
 #### `PATCH /users/me/password`
 
-- **Description:** Update the current authenticated user's password and revoke all refresh tokens for the user.
-- **Auth:** Bearer token (JWT)
+- **Description:** Update the current authenticated user's password and delete all of the user's other auth tokens. The token used for this request stays valid.
+- **Auth:** Bearer token
 - **Request Body:**
   ```json
   {
@@ -208,7 +187,7 @@
 #### `POST /users/feedback`
 
 - **Description:** Create feedback for the current authenticated user.
-- **Auth:** Bearer token (JWT)
+- **Auth:** Bearer token
 - **Request Body:**
   ```json
   { "text": "string" }
@@ -234,7 +213,7 @@
 #### `GET /notes`
 
 - **Description:** List notes with sorting and pagination. Supports semantic and LIKE search. Admins see all notes; regular users see only their own.
-- **Auth:** Bearer token (JWT)
+- **Auth:** Bearer token
 - **Query Parameters:**
 
   | Parameter | Type | Default | Description |
@@ -277,7 +256,7 @@
 #### `POST /notes`
 
 - **Description:** Create a new note. Checks for semantic duplicates before saving.
-- **Auth:** Bearer token (JWT)
+- **Auth:** Bearer token
 - **Request Body:**
   ```json
   { "content": "string" }
@@ -316,7 +295,7 @@
 #### `GET /notes/{note_id}`
 
 - **Description:** Get a single note by its ID. Admins can access any note; regular users can only access their own.
-- **Auth:** Bearer token (JWT)
+- **Auth:** Bearer token
 - **Path Parameters:**
 
   | Parameter | Type | Description |
@@ -342,7 +321,7 @@
 #### `DELETE /notes/{note_id}`
 
 - **Description:** Delete a note by its ID. Admins can delete any note; regular users can only delete their own.
-- **Auth:** Bearer token (JWT)
+- **Auth:** Bearer token
 - **Path Parameters:**
 
   | Parameter | Type | Description |
@@ -363,7 +342,7 @@
 #### `POST /admin/users`
 
 - **Description:** Create a new user.
-- **Auth:** Bearer token (JWT) - admin role required
+- **Auth:** Bearer token - admin role required
 - **Request Body:**
   ```json
   {
@@ -389,7 +368,7 @@
 #### `GET /admin/feedback`
 
 - **Description:** List all submitted feedback.
-- **Auth:** Bearer token (JWT) - admin role required
+- **Auth:** Bearer token - admin role required
 - **Response 200:**
   ```json
   {
@@ -413,7 +392,7 @@
 #### `DELETE /admin/feedback/{feedback_id}`
 
 - **Description:** Delete feedback by ID.
-- **Auth:** Bearer token (JWT) - admin role required
+- **Auth:** Bearer token - admin role required
 - **Path Parameters:**
 
   | Parameter | Type | Description |
@@ -430,7 +409,7 @@
 #### `GET /admin/users`
 
 - **Description:** List all users.
-- **Auth:** Bearer token (JWT) - admin role required
+- **Auth:** Bearer token - admin role required
 - **Response 200:**
   ```json
   {
@@ -452,7 +431,7 @@
 #### `GET /admin/users/{user_id}`
 
 - **Description:** Get a user by ID.
-- **Auth:** Bearer token (JWT) - admin role required
+- **Auth:** Bearer token - admin role required
 - **Path Parameters:**
 
   | Parameter | Type | Description |
@@ -476,7 +455,7 @@
 #### `DELETE /admin/users/{user_id}`
 
 - **Description:** Delete a user by ID.
-- **Auth:** Bearer token (JWT) - admin role required
+- **Auth:** Bearer token - admin role required
 - **Path Parameters:**
 
   | Parameter | Type | Description |
@@ -493,7 +472,7 @@
 #### `PATCH /admin/users/{user_id}`
 
 - **Description:** Update a user's username.
-- **Auth:** Bearer token (JWT) - admin role required
+- **Auth:** Bearer token - admin role required
 - **Path Parameters:**
 
   | Parameter | Type | Description |
@@ -521,8 +500,8 @@
 
 #### `PATCH /admin/users/{user_id}/password`
 
-- **Description:** Update a user's password.
-- **Auth:** Bearer token (JWT) - admin role required
+- **Description:** Update a user's password and delete all of that user's auth tokens, logging out every session.
+- **Auth:** Bearer token - admin role required
 - **Path Parameters:**
 
   | Parameter | Type | Description |

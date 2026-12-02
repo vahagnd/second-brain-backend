@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+  - **Breaking:** Replaced JWT + refresh token auth with a single DB-backed token
+    <details>
+    Detailed description: `POST /auth/login` now returns `{"access_token", "token_type": "bearer"}` without `refresh_token`. The token is an opaque random string, sent as `Authorization: Bearer <token>`; only its SHA-256 hash is stored in the new `auth_tokens` table with an `expires_at` of `AUTH_TOKEN_EXPIRE_DAYS` (default 30) days. Each login creates its own token, so several sessions can be active at once; expired tokens return `401 Unauthenticated` and are deleted when used or on the next successful login. `POST /auth/logout` deletes only the token used for the request. `PATCH /users/me/password` deletes all of the user's other tokens and keeps the current one; `PATCH /admin/users/{user_id}/password` now deletes all of that user's tokens. `POST /auth/refresh` is removed (`404`). The admin guard's `403` detail is now `Forbidden`. Migration `1eb46f6ce162` drops `refresh_tokens` and `revoked_access_tokens` and creates `auth_tokens`, so every existing session is invalidated and users must log in again. Upgrade: remove `JWT_SECRET_KEY`, `JWT_ALGORITHM`, `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` and `JWT_REFRESH_TOKEN_EXPIRE_DAYS` from `.env`, optionally set `AUTH_TOKEN_EXPIRE_DAYS`, run `alembic upgrade head`, and drop the refresh flow in clients. The `python-jose` dependency is removed.
+    </details>
+
   - Added authenticated user feedback endpoints
     <details>
     Detailed description: `POST /users/feedback` accepts `text`, requires bearer authentication, stores feedback with the current user's ID, and returns the created feedback with timestamps. `GET /admin/feedback` requires an admin bearer token and returns all feedback ordered by newest first with a total count. `DELETE /admin/feedback/{feedback_id}` requires an admin bearer token, deletes feedback by ID, returns `204 No Content` on success, and returns `404 Not Found` when the feedback item does not exist. Feedback is stored in a dedicated `feedback` table with `ON DELETE CASCADE` ownership through `users.id`.

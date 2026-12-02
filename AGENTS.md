@@ -44,7 +44,7 @@
     Detailed description: inputs, outputs, error cases, side effects.
     </details>
 ```
-- Update API analytics at [docs/analytics/API_ANALYTICS.md](docs/analytics/API_ANALYTICS.md)
+- Update API analytics at [docs/analytics/API.md](docs/analytics/API.md)
 - DO NOT add tests, if not told explicitly
 
 ## After every release

@@ -22,13 +22,17 @@ class NoteWithScore(Note):
     score: float
 
 
+class NoteSearchResult(NoteWithScore):
+    matched_by: list[Literal["keyword", "semantic"]]
+
+
 class NoteListResponse(BaseModel):
     total: int
-    search_type: Literal["like", "semantic"] | None = None
+    search_type: Literal["hybrid", "semantic", "like"] | None = None
     page: int | None = None
     limit: int | None = None
     pages: int | None = None
-    items: list[Note] | list[NoteWithScore]
+    items: list[NoteSearchResult] | list[NoteWithScore] | list[Note]
 
 
 class NoteListDuplicateResponse(BaseModel):

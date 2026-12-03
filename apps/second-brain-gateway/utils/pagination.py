@@ -1,23 +1,30 @@
-from second_brain_db.db.models import Note
+from collections.abc import Sequence
+from typing import Any
 
 SORT_KEY = {
     "id": lambda note: note.id,
     "content": lambda note: note.content,
     "created_at": lambda note: note.created_at,
     "updated_at": lambda note: note.updated_at,
-    "search": lambda note: note.score if hasattr(note, "score") else 0,
+    "search": lambda note: getattr(note, "score", 0),
 }
 
 
-def sort_and_paginate(items: list[Note], sort_by: str, order_by: str, page: int, limit: int) -> tuple[list[Note], int]:
-    """Sort a list of ORM notes and return the requested page together with the total count.
+def sort_and_paginate[T: Any](
+    items: Sequence[T],
+    sort_by: str,
+    order_by: str,
+    page: int,
+    limit: int,
+) -> tuple[list[T], int]:
+    """Sort a list of notes and return the requested page together with the total count.
 
     Parameters
     ----------
-    items : list[Note]
-        Full list of notes to sort and paginate.
+    items : Sequence[T]
+        Full list of notes (ORM notes or response models) to sort and paginate.
     sort_by : str
-        Column name to sort by. Allowed values: id, content, created_at, updated_at, search.
+        Attribute to sort by. Allowed values: id, content, created_at, updated_at, search (relevance score).
     order_by : str
         Sort direction: "asc" or "desc".
     page : int
@@ -27,7 +34,7 @@ def sort_and_paginate(items: list[Note], sort_by: str, order_by: str, page: int,
 
     Returns
     -------
-    tuple[list[Note], int]
+    tuple[list[T], int]
         Paginated list of notes and the total count before pagination.
     """
     key_fn = SORT_KEY.get(sort_by, SORT_KEY["id"])

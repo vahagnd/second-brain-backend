@@ -2,14 +2,12 @@
 
 ## Critical
 
-- **Semantic search sort is broken** (`routers/notes.py:124`, `utils/pagination.py:8`): passing ORM `Note` objects keyed on `.score` never matches, so relevance sort is a no-op. Carry the similarity score through sorting.
 - **Sync DB on async loop** (`db/engine.py:8`): driver is `psycopg2`; every query blocks the event loop. Unused asyncpg URI (`sqlalchemy_uri_v2`) hints at an unfinished async engine.
 - **Inconsistent threshold** (`routers/notes.py:53,117`): `create` rejects near-duplicates at the threshold, but `search` ignores it — notes you can't create still appear in results.
 
 ## Performance
 
-- **O(n) semantic search** (`repository/note.py:98`): loads all user notes and computes cosine similarity in Python. Use `pgvector`/ANN index for scale.
-- **Full embedding JSONB loaded on every read** (`models.py:26`): defer/separate the column for non-semantic queries.
+- **No ANN index on embeddings** (`migrations/versions/a7c3e9d2f481_*`): semantic and hybrid search do exact pgvector scans. Fine at notes scale; add HNSW (with iterative scans for the `user_id` filter) if note counts grow large.
 
 ## Security
 

@@ -5,6 +5,26 @@
 
 ---
 
+## Startup
+
+Compose start order: `postgres` (healthy) → `migrations` → `seed` → `gateway`.
+
+- **`seed`** (`python seed.py`): one-shot; downloads `EMBEDDING_MODEL` into the Hugging Face cache and
+  exits non-zero on failure, which blocks the gateway from starting.
+- **`gateway`**: loads the embedding model in its FastAPI lifespan handler; no requests are served until
+  the model is in memory.
+- **`hf_cache` volume**: shared by `seed` and `gateway` at `/hf_cache` (`HF_HOME=/hf_cache`), so the model
+  is downloaded once per volume and later starts load it from disk.
+
+| Variable | Default | Used by | Purpose |
+|----------|---------|---------|---------|
+| `EMBEDDING_MODEL` | `all-MiniLM-L6-v2` | seed, gateway | sentence-transformers model name |
+| `HF_HOME` | `/hf_cache` (set in compose) | seed, gateway | Hugging Face cache directory |
+
+Outside compose, run `python seed.py` before the gateway, or let the gateway download the model at startup.
+
+---
+
 ## Summary Table
 
 | # | Method | Path | Tag | Auth Required | Admin Only | Success Code |

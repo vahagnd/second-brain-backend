@@ -23,6 +23,10 @@ Compose start order: `postgres` (healthy) → `migrations` → `seed` → `gatew
 
 Outside compose, run `python seed.py` before the gateway, or let the gateway download the model at startup.
 
+**Database:** `postgres` uses the `pgvector/pgvector:pg16` image. Migrations enable the `vector` and `pg_trgm`
+extensions; `notes.embedding` is `vector(384)` (cosine distance computed in SQL), and `notes.content_tsv` is a
+generated English full-text column with a GIN index. A trigram GIN index on `notes.content` backs substring search.
+
 ---
 
 ## Summary Table
@@ -232,25 +236,45 @@ Outside compose, run `python seed.py` before the gateway, or let the gateway dow
 
 #### `GET /notes`
 
-- **Description:** List notes with sorting and pagination. Supports semantic and LIKE search. Admins see all notes; regular users see only their own.
+- **Description:** List notes with sorting and pagination. Supports hybrid (default), semantic and LIKE search. Admins see all notes; regular users see only their own.
 - **Auth:** Bearer token
 - **Query Parameters:**
 
   | Parameter | Type | Default | Description |
   |-----------|------|---------|-------------|
   | `search` | string or null | null | Search query string |
-  | `search_type` | "like" or "semantic" | "semantic" | Search mode |
-  | `top_k` | int (> 0) | 5 | Max results for semantic search |
-  | `sort_by` | "id", "content", "created_at", "updated_at" | "id" | Sort field |
-  | `order_by` | "asc" or "desc" | "desc" | Sort direction |
+  | `search_type` | "hybrid", "semantic" or "like" | "hybrid" | Search mode (see below) |
+  | `top_k` | int (> 0) | 5 | Max results for semantic search only |
+  | `sort_by` | "id", "content", "created_at", "updated_at" | "id" | Sort field; ignored by hybrid and semantic search, which sort by `score` |
+  | `order_by` | "asc" or "desc" | "desc" | Sort direction (also applies to `score`) |
   | `page` | int (> 0) | 1 | Page number (1-based) |
   | `limit` | int (> 0) | 10 | Items per page |
+
+- **Search modes:**
+  - **`hybrid`** (default): runs a keyword retriever and a semantic retriever in Postgres and fuses them with weighted Reciprocal Rank Fusion: `score = Σ weight / (HYBRID_SEARCH_RRF_K + rank)`.
+    - Keyword: full-text match (`websearch_to_tsquery('english', …)`, so quoted phrases and `-exclusions` work) or a literal case-insensitive substring match. Substring hits rank first.
+    - Semantic: pgvector cosine nearest neighbours with similarity ≥ `HYBRID_SEARCH_SEMANTIC_MIN_SCORE`.
+    - Each retriever contributes up to `HYBRID_SEARCH_CANDIDATES` notes. Queries shorter than `HYBRID_SEARCH_MIN_SEMANTIC_CHARS` (after trimming) skip the embedding and run keyword-only.
+    - Each item carries `score` (fused RRF score; only the order matters) and `matched_by` (`"keyword"`, `"semantic"` or both).
+  - **`semantic`**: pgvector cosine similarity, top `top_k` notes, `score` is the cosine similarity.
+  - **`like`**: literal case-insensitive substring match (`%`, `_` and `\` are matched literally), no score. Use it for strict "contains exactly" lookups.
+
+- **Settings:**
+
+  | Variable | Default | Purpose |
+  |----------|---------|---------|
+  | `HYBRID_SEARCH_CANDIDATES` | 50 | Candidates taken from each retriever before fusion |
+  | `HYBRID_SEARCH_RRF_K` | 60 | RRF rank constant |
+  | `HYBRID_SEARCH_KEYWORD_WEIGHT` | 1.0 | RRF weight of the keyword list |
+  | `HYBRID_SEARCH_SEMANTIC_WEIGHT` | 1.0 | RRF weight of the semantic list |
+  | `HYBRID_SEARCH_MIN_SEMANTIC_CHARS` | 4 | Shorter queries run keyword-only |
+  | `HYBRID_SEARCH_SEMANTIC_MIN_SCORE` | 0.3 | Minimum cosine similarity for a semantic candidate |
 
 - **Response 200:**
   ```json
   {
     "total": 42,
-    "search_type": "semantic | like | null",
+    "search_type": "hybrid | semantic | like | null",
     "page": 1,
     "limit": 10,
     "pages": 5,
@@ -261,12 +285,15 @@ Outside compose, run `python seed.py` before the gateway, or let the gateway dow
         "created_at": "2024-01-01T00:00:00Z",
         "updated_at": "2024-01-01T00:00:00Z",
         "user_id": 1,
-        "score": 0.98
+        "score": 0.0328,
+        "matched_by": ["keyword", "semantic"]
       }
     ]
   }
   ```
-  > `score` field is only present when `search_type` is `"semantic"`.
+  > `score` is present for `hybrid` and `semantic`; `matched_by` only for `hybrid`.
+
+- **Response 422:** Invalid `search_type` or other query parameter
 
 - **Response 401:** Unauthenticated
 - **Response 403:** Forbidden - insufficient permissions
@@ -275,7 +302,7 @@ Outside compose, run `python seed.py` before the gateway, or let the gateway dow
 
 #### `POST /notes`
 
-- **Description:** Create a new note. Checks for semantic duplicates before saving.
+- **Description:** Create a new note. Checks for semantic duplicates before saving (pgvector cosine similarity ≥ `SIMILARITY_SEARCH_THRESHOLD`, up to `SIMILARITY_SEARCH_TOP_K` matches).
 - **Auth:** Bearer token
 - **Request Body:**
   ```json

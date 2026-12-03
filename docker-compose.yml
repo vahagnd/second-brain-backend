@@ -32,6 +32,20 @@ services:
     networks:
       - second_brain_network
 
+  seed:
+    image: second-brain-gateway:${APP_VERSION:-v0.0.0}
+    command: python seed.py
+    environment:
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL}
+      HF_HOME: /hf_cache
+    volumes:
+      - hf_cache:/hf_cache
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+    networks:
+      - second_brain_network
+
   gateway:
     restart: unless-stopped
     build:
@@ -51,18 +65,22 @@ services:
       APP_VERSION: ${APP_VERSION:-v0.0.0}
       APP_ALLOW_ORIGINS: ${APP_ALLOW_ORIGINS}
       AUTH_TOKEN_EXPIRE_DAYS: ${AUTH_TOKEN_EXPIRE_DAYS:-30}
+      HF_HOME: /hf_cache
+    volumes:
+      - hf_cache:/hf_cache
     ports:
       - "8050:8000"
     depends_on:
       postgres:
         condition: service_healthy
-      migrations:
+      seed:
         condition: service_completed_successfully
     networks:
       - second_brain_network
 
 volumes:
   postgres_data:
+  hf_cache:
 
 networks:
   second_brain_network:

@@ -8,7 +8,7 @@ from dependencies.repositories import (
 from dependencies.user import AdminUserDependency
 from fastapi import APIRouter, HTTPException, status
 from models.feedback import Feedback, FeedbackListResponse
-from models.user import UserCreate, UserDetail, UserListResponse, UserUpdate, UserUpdatePassword
+from models.user import UserCreate, UserDetail, UserListResponse, UserUpdate, UserUpdatePassword, UserUpdateRole
 from second_brain_service.services.auth import AuthService
 
 logger = logging.getLogger(__name__)
@@ -173,4 +173,41 @@ def update_user_password(
     updated = user_repo.update_password(user_id=user_id, password_hash=password_hash)
     auth_token_repo.delete_all_for_user(user_id)
     logger.info("Password updated: id=%s", updated.id)
+    return UserDetail(id=updated.id, username=updated.username, role=updated.role)
+
+
+@router.patch(
+    "/users/{user_id}/role",
+    status_code=status.HTTP_200_OK,
+    responses={
+        404: {"description": "User not found"},
+        409: {"description": "Cannot change your own role"},
+    },
+)
+def update_user_role(
+    admin_user: AdminUserDependency,
+    user_repo: UserRepositoryDependency,
+    auth_token_repo: AuthTokenRepositoryDependency,
+    user_id: int,
+    update_body: UserUpdateRole,
+) -> UserDetail:
+    """Change a user's role and log out all of their sessions.
+
+    An admin cannot change their own role, so at least one admin always remains.
+    """
+    if user_id == admin_user.id:
+        logger.warning("Update role failed: own role: id=%s", user_id)
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Cannot change your own role")
+    user = user_repo.get_one_or_none(user_id)
+    if not user:
+        logger.warning("Update role failed: not found: id=%s", user_id)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    if user.role == update_body.role:
+        logger.info("Role unchanged: id=%s role=%s", user.id, user.role)
+        return UserDetail(id=user.id, username=user.username, role=user.role)
+
+    old_role = user.role
+    updated = user_repo.update_role(user_id=user_id, role=update_body.role)
+    auth_token_repo.delete_all_for_user(user_id)
+    logger.info("Role updated: id=%s role=%s->%s by admin_id=%s", updated.id, old_role, updated.role, admin_user.id)
     return UserDetail(id=updated.id, username=updated.username, role=updated.role)

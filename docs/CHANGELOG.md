@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+  - Added admin endpoint to change a user's role
+    <details>
+    Detailed description: `PATCH /admin/users/{user_id}/role` (admin only) accepts `{"role": "user" | "admin"}` and returns the user's details. Several admins are allowed. When the role actually changes, all of the target user's auth tokens are deleted, so they must log in again; setting the current role is a no-op that keeps their sessions. Error cases: `409 Cannot change your own role` when the target is the calling admin (this guarantees at least one admin always remains), `404 User not found`, `422` for any other role value, `401`/`403` for missing auth or a non-admin caller. **Behavior change:** `POST /admin/users` now also validates `role` against `user` / `admin` and returns `422` for anything else (it previously stored any string). Adds `UserRepository.update_role()`. The API analytics statistics were recounted (they had drifted from the endpoint list).
+    </details>
+
   - Seed service creates the initial admin on a fresh database
     <details>
     Detailed description: `seed.py` gains an `ensure_initial_admin()` step that runs before the embedding model download. Inputs: `ADMIN_USERNAME` and `ADMIN_PASSWORD` (new `AdminBootstrapSettings`, `ADMIN_` prefix, passed to the `seed` service in compose, which now also receives the `POSTGRES_*` variables). If any user with role `admin` exists, the step does nothing, so it is idempotent and the variables may stay empty on existing deployments. Otherwise it creates a user with role `admin` and a bcrypt-hashed password. Error cases: the seed exits non-zero, and the gateway does not start, when no admin exists and the variables are missing or empty, or when `ADMIN_USERNAME` already belongs to a non-admin user. Side effects: changing `ADMIN_PASSWORD` after the admin exists has no effect. Adds `UserRepository.count_by_role()`. Outside compose, run `python seed.py` with the variables set.

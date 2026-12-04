@@ -9,8 +9,14 @@
 
 Compose start order: `postgres` (healthy) → `migrations` → `seed` → `gateway`.
 
-- **`seed`** (`python seed.py`): one-shot; downloads `EMBEDDING_MODEL` into the Hugging Face cache and
-  exits non-zero on failure, which blocks the gateway from starting.
+- **`seed`** (`python seed.py`): one-shot; runs its steps in order and exits non-zero if any fails, which
+  blocks the gateway from starting:
+  1. **Initial admin**: if no user with role `admin` exists, creates one from `ADMIN_USERNAME` /
+     `ADMIN_PASSWORD` (password stored as a bcrypt hash). If an admin already exists it does nothing, and
+     the two variables may be left empty. It fails when no admin exists and the variables are missing or
+     empty, or when `ADMIN_USERNAME` already belongs to a non-admin user. Changing `ADMIN_PASSWORD` later
+     has no effect once an admin exists.
+  2. **Embedding model**: downloads `EMBEDDING_MODEL` into the Hugging Face cache.
 - **`gateway`**: loads the embedding model in its FastAPI lifespan handler; no requests are served until
   the model is in memory.
 - **`hf_cache` volume**: shared by `seed` and `gateway` at `/hf_cache` (`HF_HOME=/hf_cache`), so the model
@@ -20,6 +26,8 @@ Compose start order: `postgres` (healthy) → `migrations` → `seed` → `gatew
 |----------|---------|---------|---------|
 | `EMBEDDING_MODEL` | `all-MiniLM-L6-v2` | seed, gateway | sentence-transformers model name |
 | `HF_HOME` | `/hf_cache` (set in compose) | seed, gateway | Hugging Face cache directory |
+| `ADMIN_USERNAME` | none | seed | Username of the initial admin; required only while no admin exists |
+| `ADMIN_PASSWORD` | none | seed | Password of the initial admin; required only while no admin exists |
 
 Outside compose, run `python seed.py` before the gateway, or let the gateway download the model at startup.
 

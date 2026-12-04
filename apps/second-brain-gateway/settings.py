@@ -1,3 +1,4 @@
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -34,7 +35,17 @@ class PaginationSettings(BaseSettings):
     limit: int = 10
 
 
+class AdminBootstrapSettings(BaseSettings):
+    """Credentials for the initial admin created by the seed script."""
+
+    model_config = SettingsConfigDict(env_prefix="ADMIN_", case_sensitive=False)
+
+    username: str | None = None
+    password: SecretStr | None = None
+
+
 app_settings = AppSettings()
 similarity_search_settings = SimilaritySearchSettings()
 auth_settings = AuthSettings()
 pagination_settings = PaginationSettings()
+admin_bootstrap_settings = AdminBootstrapSettings()

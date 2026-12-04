@@ -4,10 +4,50 @@ import logging
 import sys
 import time
 
+from second_brain_db.db.engine import session_maker
+from second_brain_db.repository.user import UserRepository
+from second_brain_service.services.auth import AuthService
 from second_brain_service.services.embedding import get_embedding_model
 from second_brain_service.settings import embedding_settings
+from settings import admin_bootstrap_settings
 
 logger = logging.getLogger(__name__)
+
+ADMIN_ROLE = "admin"
+
+
+class SeedError(Exception):
+    """Raised when a seed step cannot complete."""
+
+
+def ensure_initial_admin() -> None:
+    """
+    Create the initial admin from ``ADMIN_USERNAME`` / ``ADMIN_PASSWORD`` if no admin exists yet.
+
+    Does nothing when any user with the admin role already exists, so it is safe to run on every start.
+
+    Raises
+    ------
+    SeedError
+        If no admin exists and the credentials are missing or empty, or the username is taken by a non-admin.
+    """
+    with session_maker() as session:
+        user_repo = UserRepository(session)
+        if user_repo.count_by_role(ADMIN_ROLE) > 0:
+            logger.info("Initial admin skipped: an admin already exists")
+            return
+
+        username = admin_bootstrap_settings.username
+        password = admin_bootstrap_settings.password.get_secret_value() if admin_bootstrap_settings.password else ""
+        if not username or not password:
+            msg = "No admin exists and ADMIN_USERNAME / ADMIN_PASSWORD are not set"
+            raise SeedError(msg)
+        if user_repo.get_one_or_none_by_username(username):
+            msg = f"No admin exists and username {username!r} is taken by a non-admin user"
+            raise SeedError(msg)
+
+        user = user_repo.add(username, AuthService.hash_password(password), ADMIN_ROLE)
+        logger.info("Initial admin created: id=%s username=%s", user.id, user.username)
 
 
 def download_embedding_model() -> None:
@@ -22,6 +62,7 @@ def main() -> None:
     """Run all seed steps in order; exit with a non-zero code on failure."""
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
     try:
+        ensure_initial_admin()
         download_embedding_model()
     except Exception:
         logger.exception("Seed failed")

@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+  - Seed service creates the initial admin on a fresh database
+    <details>
+    Detailed description: `seed.py` gains an `ensure_initial_admin()` step that runs before the embedding model download. Inputs: `ADMIN_USERNAME` and `ADMIN_PASSWORD` (new `AdminBootstrapSettings`, `ADMIN_` prefix, passed to the `seed` service in compose, which now also receives the `POSTGRES_*` variables). If any user with role `admin` exists, the step does nothing, so it is idempotent and the variables may stay empty on existing deployments. Otherwise it creates a user with role `admin` and a bcrypt-hashed password. Error cases: the seed exits non-zero, and the gateway does not start, when no admin exists and the variables are missing or empty, or when `ADMIN_USERNAME` already belongs to a non-admin user. Side effects: changing `ADMIN_PASSWORD` after the admin exists has no effect. Adds `UserRepository.count_by_role()`. Outside compose, run `python seed.py` with the variables set.
+    </details>
+
   - Embedding model is downloaded by a seed service and preloaded before the gateway serves traffic
     <details>
     Detailed description: A new one-shot `seed` service (`python seed.py`, same image as the gateway) runs after `migrations` and downloads the `EMBEDDING_MODEL` into a new shared `hf_cache` Docker volume mounted at `/hf_cache` (`HF_HOME=/hf_cache`). It exits non-zero if the download fails, which stops the gateway from starting. The gateway now depends on `seed` completing successfully (instead of `migrations`), mounts the same volume, and loads the model in a FastAPI lifespan handler, so uvicorn accepts requests only after the model is in memory and the first notes create/search request no longer blocks on a download. The model is downloaded once per volume; later restarts load it from disk. Side effects: gateway startup takes longer (first run includes the download), and if the model cannot be loaded the gateway fails to start and is restarted by `restart: unless-stopped`. Running outside compose: run `python seed.py` first, or let the gateway download the model at startup.

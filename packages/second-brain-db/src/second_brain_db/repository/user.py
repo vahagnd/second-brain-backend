@@ -70,3 +70,13 @@ class UserRepository:
         self.session.commit()
         self.session.refresh(user)
         return user
+
+    def update_role(self, user_id: int, role: str) -> User | None:
+        """Update a user's role. Returns the updated user, or None if the user doesn't exist."""
+        user = self.get_one_or_none(user_id)
+        if not user:
+            return None
+        user.role = role
+        self.session.commit()
+        self.session.refresh(user)
+        return user

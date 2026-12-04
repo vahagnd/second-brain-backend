@@ -1,10 +1,14 @@
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict
+
+UserRole = Literal["user", "admin"]
 
 
 class UserCreate(BaseModel):
     username: str
     password: str
-    role: str = "user"
+    role: UserRole = "user"
 
     model_config = ConfigDict(extra="forbid")
 
@@ -35,5 +39,11 @@ class UserChangePassword(BaseModel):
 
 class UserUpdatePassword(BaseModel):
     new_password: str
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class UserUpdateRole(BaseModel):
+    role: UserRole
 
     model_config = ConfigDict(extra="forbid")

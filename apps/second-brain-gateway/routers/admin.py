@@ -9,6 +9,7 @@ from dependencies.user import AdminUserDependency
 from fastapi import APIRouter, HTTPException, status
 from models.feedback import Feedback, FeedbackListResponse
 from models.user import UserCreate, UserDetail, UserListResponse, UserUpdate, UserUpdatePassword, UserUpdateRole
+from second_brain_db.schemas import UserCreateSchema, UserUpdateSchema
 from second_brain_service.services.auth import AuthService
 
 logger = logging.getLogger(__name__)
@@ -38,7 +39,9 @@ def create_user(
     if user_repo.get_one_or_none_by_username(create_body.username):
         logger.warning("Create user failed: username already exists: %s", create_body.username)
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Username already exists")
-    user = user_repo.add(create_body.username, password_hash, create_body.role)
+    user = user_repo.add(
+        UserCreateSchema(username=create_body.username, password_hash=password_hash, role=create_body.role),
+    )
     logger.info("User created: id=%s username=%s role=%s", user.id, user.username, user.role)
     return UserDetail(id=user.id, username=user.username, role=user.role)
 
@@ -146,7 +149,7 @@ def update_user(
             logger.warning("Update user failed: username already taken: %s", update_body.new_username)
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Username already taken")
 
-    updated = user_repo.update(user_id=user_id, username=update_body.new_username)
+    updated = user_repo.update(user_id, UserUpdateSchema(username=update_body.new_username))
     logger.info("User updated: id=%s username=%s", updated.id, updated.username)
     return UserDetail(id=updated.id, username=updated.username, role=updated.role)
 
@@ -170,7 +173,7 @@ def update_user_password(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
 
     password_hash = AuthService.hash_password(update_body.new_password)
-    updated = user_repo.update_password(user_id=user_id, password_hash=password_hash)
+    updated = user_repo.update(user_id, UserUpdateSchema(password_hash=password_hash))
     auth_token_repo.delete_all_for_user(user_id)
     logger.info("Password updated: id=%s", updated.id)
     return UserDetail(id=updated.id, username=updated.username, role=updated.role)
@@ -207,7 +210,7 @@ def update_user_role(
         return UserDetail(id=user.id, username=user.username, role=user.role)
 
     old_role = user.role
-    updated = user_repo.update_role(user_id=user_id, role=update_body.role)
+    updated = user_repo.update(user_id, UserUpdateSchema(role=update_body.role))
     auth_token_repo.delete_all_for_user(user_id)
     logger.info("Role updated: id=%s role=%s->%s by admin_id=%s", updated.id, old_role, updated.role, admin_user.id)
     return UserDetail(id=updated.id, username=updated.username, role=updated.role)

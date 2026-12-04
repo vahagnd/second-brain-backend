@@ -7,6 +7,7 @@ from dependencies.user import CurrentUserDependency
 from fastapi import APIRouter, HTTPException, status
 from models.auth import LoginRequest, SignupRequest, TokenResponse
 from models.user import UserDetail
+from second_brain_db.schemas import AuthTokenCreateSchema, UserCreateSchema
 from second_brain_service.services.auth import AuthService
 from settings import auth_settings
 
@@ -30,7 +31,7 @@ def signup(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Username already exists")
 
     password_hash = AuthService.hash_password(signup_body.password)
-    user = user_repo.add(signup_body.username, password_hash, "user")
+    user = user_repo.add(UserCreateSchema(username=signup_body.username, password_hash=password_hash))
     logger.info("Signup successful: user_id=%s username=%s", user.id, user.username)
     return UserDetail(id=user.id, username=user.username, role=user.role)
 
@@ -61,9 +62,11 @@ def login(
     auth_token_repo.delete_expired()
     token = AuthService.generate_token()
     auth_token_repo.add(
-        user_id=user.id,
-        token_hash=AuthService.hash_token(token),
-        expires_at=datetime.now(tz=UTC) + timedelta(days=auth_settings.token_expire_days),
+        AuthTokenCreateSchema(
+            user_id=user.id,
+            token_hash=AuthService.hash_token(token),
+            expires_at=datetime.now(tz=UTC) + timedelta(days=auth_settings.token_expire_days),
+        ),
     )
 
     logger.info("Login successful: user_id=%s", user.id)

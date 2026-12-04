@@ -6,6 +6,7 @@ import time
 
 from second_brain_db.db.engine import session_maker
 from second_brain_db.repository.user import UserRepository
+from second_brain_db.schemas import UserCreateSchema
 from second_brain_service.services.auth import AuthService
 from second_brain_service.services.embedding import get_embedding_model
 from second_brain_service.settings import embedding_settings
@@ -46,7 +47,9 @@ def ensure_initial_admin() -> None:
             msg = f"No admin exists and username {username!r} is taken by a non-admin user"
             raise SeedError(msg)
 
-        user = user_repo.add(username, AuthService.hash_password(password), ADMIN_ROLE)
+        user = user_repo.add(
+            UserCreateSchema(username=username, password_hash=AuthService.hash_password(password), role=ADMIN_ROLE),
+        )
         logger.info("Initial admin created: id=%s username=%s", user.id, user.username)
 
 

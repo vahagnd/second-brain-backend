@@ -13,6 +13,7 @@ from models.note import (
     NoteListResponse,
     NoteWithScore,
 )
+from second_brain_db.schemas import NoteCreateSchema
 from settings import pagination_settings, similarity_search_settings
 from utils.pagination import sort_and_paginate
 
@@ -73,7 +74,9 @@ def create_note(
         )
 
     # Add note with embedding
-    note = notes_repo.add(user_id=current_user.id, content=note_create.content, embedding=embedding)
+    note = notes_repo.add(
+        NoteCreateSchema(user_id=current_user.id, content=note_create.content, embedding=embedding),
+    )
     logger.info("Note created: id=%s user_id=%s", note.id, note.user_id)
 
     return Note(
@@ -201,7 +204,7 @@ def get_note(
     """Get a single note by its ID."""
     # Admin users can see all notes, regular users can only see their own notes
     user_id = None if current_user.role == "admin" else current_user.id
-    note = notes_repo.get_one_or_none(user_id=user_id, note_id=note_id)
+    note = notes_repo.get_one_or_none(note_id, user_id=user_id)
     if not note:
         logger.warning("Get note failed: not found: note_id=%s user_id=%s", note_id, current_user.id)
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Note not found")
@@ -228,7 +231,7 @@ def delete_note(
     """Delete a note by its ID."""
     # Admin users can delete any note, regular users can only delete their own notes
     user_id = None if current_user.role == "admin" else current_user.id
-    deleted = notes_repo.delete(user_id=user_id, note_id=note_id)
+    deleted = notes_repo.delete(note_id, user_id=user_id)
     if not deleted:
         logger.warning("Delete note failed: not found: note_id=%s user_id=%s", note_id, current_user.id)
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Note not found")

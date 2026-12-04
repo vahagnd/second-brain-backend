@@ -10,6 +10,7 @@ from dependencies.user import CurrentUserDependency
 from fastapi import APIRouter, HTTPException, status
 from models.feedback import Feedback, FeedbackCreate
 from models.user import UserChangePassword, UserDetail, UserUpdate
+from second_brain_db.schemas import FeedbackCreateSchema, UserUpdateSchema
 from second_brain_service.services.auth import AuthService
 
 logger = logging.getLogger(__name__)
@@ -35,7 +36,7 @@ def create_feedback(
     feedback_repo: FeedbackRepositoryDependency,
 ) -> Feedback:
     """Create feedback for the current authenticated user."""
-    feedback = feedback_repo.add(user_id=current_user.id, text=create_body.text)
+    feedback = feedback_repo.add(FeedbackCreateSchema(user_id=current_user.id, text=create_body.text))
     logger.info("Feedback created: id=%s user_id=%s", feedback.id, current_user.id)
     return Feedback(
         id=feedback.id,
@@ -66,7 +67,7 @@ def update_me(
             )
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Username already taken")
 
-    updated = user_repo.update(user_id=current_user.id, username=update_body.new_username)
+    updated = user_repo.update(current_user.id, UserUpdateSchema(username=update_body.new_username))
     logger.info("Updated me: user_id=%s username=%s", updated.id, updated.username)
     return UserDetail(id=updated.id, username=updated.username, role=updated.role)
 
@@ -89,7 +90,7 @@ def change_my_password(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid current password")
 
     password_hash = AuthService.hash_password(update_body.new_password)
-    updated = user_repo.update_password(user_id=current_user.id, password_hash=password_hash)
+    updated = user_repo.update(current_user.id, UserUpdateSchema(password_hash=password_hash))
     auth_token_repo.delete_all_for_user(
         current_user.id,
         except_token_hash=AuthService.hash_token(credentials.credentials),

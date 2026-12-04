@@ -1368,6 +1368,7 @@ source = { editable = "packages/second-brain-db" }
 dependencies = [
     { name = "alembic" },
     { name = "psycopg2-binary" },
+    { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "second-brain-service" },
     { name = "sqlalchemy" },
@@ -1377,6 +1378,7 @@ dependencies = [
 requires-dist = [
     { name = "alembic", specifier = ">=1.18.4" },
     { name = "psycopg2-binary", specifier = ">=2.9.11" },
+    { name = "pydantic", specifier = ">=2.12.5" },
     { name = "pydantic-settings", specifier = ">=2.13.1" },
     { name = "second-brain-service", editable = "packages/second-brain-service" },
     { name = "sqlalchemy", specifier = ">=2.0.49" },

@@ -1,59 +1,19 @@
+"""Note repository."""
+
 from second_brain_service.utils.vector import cosine_similarity
-from sqlalchemy import select
-from sqlalchemy.orm import Session
 
 from second_brain_db.db.models import Note
+from second_brain_db.repository.base import BaseRepository
+from second_brain_db.schemas import EmptyUpdateSchema, NoteCreateSchema
 
 
-class NoteRepository:
-    def __init__(self, session: Session) -> None:
-        """Initialize the NoteRepository with a SQLAlchemy session."""
-        self.session = session
+class NoteRepository(BaseRepository[Note, NoteCreateSchema, EmptyUpdateSchema]):
+    """Data access for ``Note`` rows.
 
-    def add(self, user_id: int, content: str, embedding: list[float] | None = None) -> Note:
-        """Add a new note with the given content and optional embedding."""
-        note = Note(user_id=user_id, content=content, embedding=embedding)
-        self.session.add(note)
-        self.session.commit()
-        self.session.refresh(note)
-        return note
+    Pass ``user_id`` as a filter to scope reads and deletes to one owner; ``user_id=None`` means all notes.
+    """
 
-    def get_all(self, user_id: int | None) -> list[Note]:
-        """Get all notes.
-
-        If user_id is provided, only return notes for that user.
-        If user_id is None, return all notes.
-        """
-        stmt = select(Note).order_by(Note.created_at.desc())
-        if user_id is not None:
-            stmt = stmt.where(Note.user_id == user_id)
-        result = self.session.execute(stmt)
-        return result.scalars().all()
-
-    def get_one_or_none(self, user_id: int | None, note_id: int) -> Note | None:
-        """Get a single note by its ID, or return None if it doesn't exist.
-
-        If user_id is provided, only return the note if it belongs to that user.
-        If user_id is None, ignore user ownership.
-        """
-        stmt = select(Note).where(Note.id == note_id)
-        if user_id is not None:
-            stmt = stmt.where(Note.user_id == user_id)
-        result = self.session.execute(stmt)
-        return result.scalars().first()
-
-    def delete(self, user_id: int | None, note_id: int) -> bool:
-        """Delete a note by its ID. Returns True if the note was deleted, False if it didn't exist.
-
-        If user_id is provided, only delete the note if it belongs to that user.
-        If user_id is None, ignore user ownership.
-        """
-        note = self.get_one_or_none(user_id, note_id)
-        if not note:
-            return False
-        self.session.delete(note)
-        self.session.commit()
-        return True
+    model = Note
 
     def search_by_content(self, user_id: int | None, query: str) -> list[Note]:
         """Search for notes that have content containing the given query string.
@@ -61,11 +21,9 @@ class NoteRepository:
         If user_id is provided, only search within notes that belong to that user.
         If user_id is None, search across all notes.
         """
-        stmt = select(Note).where(Note.content.ilike(f"%{query}%")).order_by(Note.created_at.desc())
-        if user_id is not None:
-            stmt = stmt.where(Note.user_id == user_id)
+        stmt = self._select(user_id=user_id).where(Note.content.ilike(f"%{query}%")).order_by(Note.created_at.desc())
         result = self.session.execute(stmt)
-        return result.scalars().all()
+        return list(result.scalars().all())
 
     def search_by_embedding(
         self,

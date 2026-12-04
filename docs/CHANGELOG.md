@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+  - Repositories share a generic `BaseRepository` with Pydantic input schemas
+    <details>
+    Detailed description: Internal refactor of `second-brain-db`, with no API change. New `repository/base.py` holds `BaseRepository[Model, CreateSchema, UpdateSchema]` with `add(schema)`, `get_all(**filters)`, `get_one_or_none(obj_id, **filters)`, `update(obj_id, schema, **filters)` and `delete(obj_id, **filters)`. Filters are equality conditions on columns, and a filter set to `None` is skipped (so `user_id=None` still means "all notes" for admins). New `second_brain_db/schemas.py` holds the write inputs: `NoteCreateSchema`, `FeedbackCreateSchema`, `UserCreateSchema`, `UserUpdateSchema` (fields left `None` are unchanged), `AuthTokenCreateSchema` and `EmptyUpdateSchema` for tables without updates. `UserRepository`, `NoteRepository`, `FeedbackRepository` and `AuthTokenRepository` now extend the base and keep only their own queries (`get_one_or_none_by_username`, `count_by_role`, `search_by_content`, `search_by_embedding`, token-hash lookups and bulk deletes). Removed: `UserRepository.update_password` / `update_role` (use `update` with `UserUpdateSchema`). The note methods' argument order changed from `(user_id, note_id)` to `(note_id, user_id=...)`. `pydantic` is now an explicit dependency of `second-brain-db`.
+    </details>
+
   - Added admin endpoint to change a user's role
     <details>
     Detailed description: `PATCH /admin/users/{user_id}/role` (admin only) accepts `{"role": "user" | "admin"}` and returns the user's details. Several admins are allowed. When the role actually changes, all of the target user's auth tokens are deleted, so they must log in again; setting the current role is a no-op that keeps their sessions. Error cases: `409 Cannot change your own role` when the target is the calling admin (this guarantees at least one admin always remains), `404 User not found`, `422` for any other role value, `401`/`403` for missing auth or a non-admin caller. **Behavior change:** `POST /admin/users` now also validates `role` against `user` / `admin` and returns `422` for anything else (it previously stored any string). Adds `UserRepository.update_role()`. The API analytics statistics were recounted (they had drifted from the endpoint list).

@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from routers import init_routers
 from second_brain_service.services.embedding import get_embedding_model
 from settings import app_settings
+from utils.exception_handlers import init_exception_handlers
 
 logging.basicConfig(
     level=logging.INFO,
@@ -68,4 +69,5 @@ app.add_middleware(
 )
 
 
+init_exception_handlers(app)
 init_routers(app=app)

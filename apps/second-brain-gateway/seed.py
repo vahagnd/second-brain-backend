@@ -5,16 +5,15 @@ import sys
 import time
 
 from second_brain_db.db.engine import session_maker
+from second_brain_db.repository.auth_token import AuthTokenRepository
 from second_brain_db.repository.user import UserRepository
-from second_brain_db.schemas import UserCreateSchema
-from second_brain_service.services.auth import AuthService
+from second_brain_service.exceptions import ConflictError
 from second_brain_service.services.embedding import get_embedding_model
+from second_brain_service.services.user import ADMIN_ROLE, UserService
 from second_brain_service.settings import embedding_settings
 from settings import admin_bootstrap_settings
 
 logger = logging.getLogger(__name__)
-
-ADMIN_ROLE = "admin"
 
 
 class SeedError(Exception):
@@ -33,8 +32,8 @@ def ensure_initial_admin() -> None:
         If no admin exists and the credentials are missing or empty, or the username is taken by a non-admin.
     """
     with session_maker() as session:
-        user_repo = UserRepository(session)
-        if user_repo.count_by_role(ADMIN_ROLE) > 0:
+        user_service = UserService(UserRepository(session), AuthTokenRepository(session))
+        if user_service.has_admin():
             logger.info("Initial admin skipped: an admin already exists")
             return
 
@@ -43,13 +42,11 @@ def ensure_initial_admin() -> None:
         if not username or not password:
             msg = "No admin exists and ADMIN_USERNAME / ADMIN_PASSWORD are not set"
             raise SeedError(msg)
-        if user_repo.get_one_or_none_by_username(username):
+        try:
+            user = user_service.create(username, password, ADMIN_ROLE)
+        except ConflictError as exc:
             msg = f"No admin exists and username {username!r} is taken by a non-admin user"
-            raise SeedError(msg)
-
-        user = user_repo.add(
-            UserCreateSchema(username=username, password_hash=AuthService.hash_password(password), role=ADMIN_ROLE),
-        )
+            raise SeedError(msg) from exc
         logger.info("Initial admin created: id=%s username=%s", user.id, user.username)
 
 

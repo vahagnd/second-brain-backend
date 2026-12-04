@@ -4,6 +4,9 @@ dynamic = ["version"]
 requires-python = ">=3.13"
 
 dependencies = [
+    "second-brain-db",
+    "passlib[bcrypt]>=1.7.4",
+    "bcrypt==4.0.1",
     "numpy>=1.24.0",
     "pydantic-settings>=2.13.1",
     "sentence-transformers>=2.2.0",
@@ -11,6 +14,7 @@ dependencies = [
 ]
 
 [tool.uv.sources]
+second-brain-db = { workspace = true }
 torch = [
   { index = "pytorch-cpu" }
 ]

@@ -1,6 +1,9 @@
 """Domain errors raised by services; the gateway maps each class to an HTTP status."""
 
-from second_brain_db.db.models import Note
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from second_brain_db.db.models import Note
 
 
 class ServiceError(Exception):
@@ -43,7 +46,7 @@ class DuplicateNoteError(ConflictError):
         The similar notes and their similarity scores, most similar first.
     """
 
-    def __init__(self, similar_notes: list[tuple[Note, float]]) -> None:
+    def __init__(self, similar_notes: list[tuple["Note", float]]) -> None:
         """Store the similar notes found."""
         super().__init__("One or more similar notes already exist")
         self.similar_notes = similar_notes

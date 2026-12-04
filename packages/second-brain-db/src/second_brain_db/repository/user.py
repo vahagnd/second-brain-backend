@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from second_brain_db.db.models import User
@@ -34,6 +34,12 @@ class UserRepository:
         stmt = select(User).where(User.username == username)
         result = self.session.execute(stmt)
         return result.scalars().first()
+
+    def count_by_role(self, role: str) -> int:
+        """Count the users that have the given role."""
+        stmt = select(func.count()).select_from(User).where(User.role == role)
+        result = self.session.execute(stmt)
+        return result.scalar_one()
 
     def delete(self, user_id: int) -> bool:
         """Delete a user by their ID. Returns True if the user was deleted, False if they didn't exist."""

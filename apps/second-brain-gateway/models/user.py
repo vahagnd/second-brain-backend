@@ -18,6 +18,8 @@ class UserDetail(BaseModel):
     username: str
     role: str
 
+    model_config = ConfigDict(from_attributes=True)
+
 
 class UserListResponse(BaseModel):
     total: int

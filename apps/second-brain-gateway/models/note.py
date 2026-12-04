@@ -17,9 +17,16 @@ class Note(BaseModel):
     updated_at: datetime.datetime
     user_id: int
 
+    model_config = ConfigDict(from_attributes=True)
+
 
 class NoteWithScore(Note):
     score: float
+
+    @classmethod
+    def from_scored(cls, note: object, score: float) -> "NoteWithScore":
+        """Build from an ORM note and its similarity score."""
+        return cls(**Note.model_validate(note).model_dump(), score=score)
 
 
 class NoteListResponse(BaseModel):

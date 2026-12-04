@@ -1,11 +1,9 @@
 import logging
-import math
 from typing import Annotated, Literal
 
-from dependencies.embedding import EmbeddingServiceDependency
-from dependencies.repositories import NoteRepositoryDependency
+from dependencies.services import NoteServiceDependency
 from dependencies.user import CurrentUserDependency
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Query, status
 from models.note import (
     Note,
     NoteCreate,
@@ -13,9 +11,7 @@ from models.note import (
     NoteListResponse,
     NoteWithScore,
 )
-from second_brain_db.schemas import NoteCreateSchema
 from settings import pagination_settings, similarity_search_settings
-from utils.pagination import sort_and_paginate
 
 logger = logging.getLogger(__name__)
 
@@ -36,63 +32,19 @@ router = APIRouter(
 )
 def create_note(
     current_user: CurrentUserDependency,
-    notes_repo: NoteRepositoryDependency,
-    embedding_service: EmbeddingServiceDependency,
+    note_service: NoteServiceDependency,
     note_create: NoteCreate,
 ) -> Note:
-    """Create a new note in db."""
-    # Generate embedding from note content
-    embedding = embedding_service.embed(note_create.content)
-
-    user_id = current_user.id
-    # Check for semantic duplicates before creating the note
-    duplicates = notes_repo.search_by_embedding(
-        user_id=user_id,
-        query_embedding=embedding,
-        top_k=similarity_search_settings.top_k,
-        threshold=similarity_search_settings.threshold,
-    )
-
-    if duplicates:
-        logger.warning("Create note failed: duplicates found: user_id=%s count=%s", user_id, len(duplicates))
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=NoteListDuplicateResponse(
-                message="One or more similar notes already exist",
-                similar_notes=[
-                    NoteWithScore(
-                        id=note.id,
-                        content=note.content,
-                        created_at=note.created_at,
-                        updated_at=note.updated_at,
-                        score=score,
-                        user_id=note.user_id,
-                    )
-                    for note, score in duplicates
-                ],
-            ).model_dump(mode="json"),
-        )
-
-    # Add note with embedding
-    note = notes_repo.add(
-        NoteCreateSchema(user_id=current_user.id, content=note_create.content, embedding=embedding),
-    )
+    """Create a new note unless a semantically similar one already exists."""
+    note = note_service.create(current_user, note_create.content)
     logger.info("Note created: id=%s user_id=%s", note.id, note.user_id)
-
-    return Note(
-        id=note.id,
-        content=note.content,
-        created_at=note.created_at,
-        updated_at=note.updated_at,
-        user_id=note.user_id,
-    )
+    return Note.model_validate(note)
 
 
 @router.get("", status_code=status.HTTP_200_OK)
 def list_notes(  # noqa: PLR0913
     current_user: CurrentUserDependency,
-    notes_repo: NoteRepositoryDependency,
-    embedding_service: EmbeddingServiceDependency,
+    note_service: NoteServiceDependency,
     search: str | None = None,
     search_type: Literal["like", "semantic"] = "semantic",
     top_k: Annotated[
@@ -109,85 +61,25 @@ def list_notes(  # noqa: PLR0913
     If a search query is provided, uses semantic or LIKE search.
     Sorting and pagination are applied to all result sets.
     """
-    # Admin users can see all notes, regular users can only see their own notes
-    user_id = None if current_user.role == "admin" else current_user.id
-
-    if search:
-        # Semantic search with embeddings
-        if search_type == "semantic":
-            search_embedding = embedding_service.embed(search)
-            similarities = notes_repo.search_by_embedding(
-                user_id=user_id,
-                query_embedding=search_embedding,
-                top_k=top_k,
-            )
-            # Extract notes, sort, paginate, then re-attach scores
-            notes = [note for note, _ in similarities]
-            scores = {note.id: score for note, score in similarities}
-            page_notes, total = sort_and_paginate(notes, "search", order_by, page, limit)
-            pages = math.ceil(total / limit) if limit else 1
-            logger.info("Semantic search: user_id=%s query=%r total=%s", current_user.id, search, total)
-            return NoteListResponse(
-                total=total,
-                search_type="semantic",
-                page=page,
-                limit=limit,
-                pages=pages,
-                items=[
-                    NoteWithScore(
-                        id=note.id,
-                        content=note.content,
-                        score=scores[note.id],
-                        created_at=note.created_at,
-                        updated_at=note.updated_at,
-                        user_id=note.user_id,
-                    )
-                    for note in page_notes
-                ],
-            )
-        # LIKE search
-        all_notes = notes_repo.search_by_content(user_id=user_id, query=search)
-        page_notes, total = sort_and_paginate(all_notes, sort_by, order_by, page, limit)
-        pages = math.ceil(total / limit) if limit else 1
-        logger.info("LIKE search: user_id=%s query=%r total=%s", current_user.id, search, total)
-        return NoteListResponse(
-            total=total,
-            search_type="like",
-            page=page,
-            limit=limit,
-            pages=pages,
-            items=[
-                Note(
-                    id=note.id,
-                    content=note.content,
-                    created_at=note.created_at,
-                    updated_at=note.updated_at,
-                    user_id=note.user_id,
-                )
-                for note in page_notes
-            ],
-        )
-
-    # No search — return all notes
-    all_notes = notes_repo.get_all(user_id=user_id)
-    page_notes, total = sort_and_paginate(all_notes, sort_by, order_by, page, limit)
-    pages = math.ceil(total / limit) if limit else 1
-    logger.info("List notes: user_id=%s total=%s", current_user.id, total)
+    result = note_service.list_page(current_user, search, search_type, top_k, sort_by, order_by, page, limit)
+    if result.scores is not None:
+        items = [NoteWithScore.from_scored(note, result.scores[note.id]) for note in result.items]
+    else:
+        items = [Note.model_validate(note) for note in result.items]
+    logger.info(
+        "List notes: user_id=%s search_type=%s query=%r total=%s",
+        current_user.id,
+        search_type if search else None,
+        search,
+        result.total,
+    )
     return NoteListResponse(
-        total=total,
+        total=result.total,
+        search_type=search_type if search else None,
         page=page,
         limit=limit,
-        pages=pages,
-        items=[
-            Note(
-                id=note.id,
-                content=note.content,
-                created_at=note.created_at,
-                updated_at=note.updated_at,
-                user_id=note.user_id,
-            )
-            for note in page_notes
-        ],
+        pages=result.pages,
+        items=items,
     )
 
 
@@ -198,24 +90,13 @@ def list_notes(  # noqa: PLR0913
 )
 def get_note(
     current_user: CurrentUserDependency,
-    notes_repo: NoteRepositoryDependency,
+    note_service: NoteServiceDependency,
     note_id: int,
-) -> Note | None:
+) -> Note:
     """Get a single note by its ID."""
-    # Admin users can see all notes, regular users can only see their own notes
-    user_id = None if current_user.role == "admin" else current_user.id
-    note = notes_repo.get_one_or_none(note_id, user_id=user_id)
-    if not note:
-        logger.warning("Get note failed: not found: note_id=%s user_id=%s", note_id, current_user.id)
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Note not found")
+    note = note_service.get(current_user, note_id)
     logger.info("Got note: id=%s user_id=%s", note_id, current_user.id)
-    return Note(
-        id=note.id,
-        content=note.content,
-        created_at=note.created_at,
-        updated_at=note.updated_at,
-        user_id=note.user_id,
-    )
+    return Note.model_validate(note)
 
 
 @router.delete(
@@ -225,14 +106,9 @@ def get_note(
 )
 def delete_note(
     current_user: CurrentUserDependency,
-    notes_repo: NoteRepositoryDependency,
+    note_service: NoteServiceDependency,
     note_id: int,
 ) -> None:
     """Delete a note by its ID."""
-    # Admin users can delete any note, regular users can only delete their own notes
-    user_id = None if current_user.role == "admin" else current_user.id
-    deleted = notes_repo.delete(note_id, user_id=user_id)
-    if not deleted:
-        logger.warning("Delete note failed: not found: note_id=%s user_id=%s", note_id, current_user.id)
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Note not found")
+    note_service.delete(current_user, note_id)
     logger.info("Note deleted: id=%s user_id=%s", note_id, current_user.id)

@@ -9,11 +9,8 @@ dependencies = [
     "pydantic>=2.12.5",
     "pydantic-settings>=2.13.1",
     "sqlalchemy>=2.0.49",
-    "second-brain-service",
 ]
 
-[tool.uv.sources]
-second-brain-service = { workspace = true }
 
 # Build system
 [build-system]
